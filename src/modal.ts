@@ -1,0 +1,165 @@
+import { Modal, type App } from 'obsidian';
+import type { OkrTrackerReport } from './engine';
+import type BasesOkrTrackerPlugin from './main';
+import { isPro, MULTI_QUARTER_PRO_LEAD, proNotice, VELOCITY_PRO_LEAD } from './pro';
+
+export interface RenderOkrOptions {
+	onBumpKr?: (notePath: string) => void;
+}
+
+export function renderOkrTrackerReport(
+	container: HTMLElement,
+	report: OkrTrackerReport,
+	options?: RenderOkrOptions,
+): void {
+	container.empty();
+	const root = container.createDiv({ cls: 'bokr-root' });
+
+	const kpis = root.createDiv({ cls: 'bokr-kpis' });
+	const cards: Array<[string, string]> = [
+		['Overall progress', `${report.overallProgressPercent}%`],
+		['Avg confidence', report.overallConfidence.toFixed(2)],
+		['Objectives', `${report.objectiveCount} (${report.onTrackCount} ok)`],
+		['At risk / off', `${report.atRiskCount + report.offTrackCount}`],
+	];
+	for (const [label, value] of cards) {
+		const card = kpis.createDiv({ cls: 'bokr-kpi-card' });
+		card.createDiv({ cls: 'bokr-kpi-label', text: label });
+		card.createDiv({ cls: 'bokr-kpi-value', text: value });
+	}
+
+	if (report.truncated) {
+		root.createDiv({
+			cls: 'bokr-banner',
+			text: `Free view ${report.truncatedReason}. Upgrade to NoteMods Pro for 100 objectives across 12 quarters.`,
+		});
+	}
+
+	root.createEl('h4', {
+		cls: 'bokr-section-title',
+		text: `${report.viewName} (${report.activeQuarter})`,
+	});
+
+	const objList = root.createDiv({ cls: 'bokr-objective-list' });
+	for (const obj of report.objectives) {
+		const card = objList.createDiv({ cls: `bokr-objective-card bokr-status-${obj.status}` });
+		const header = card.createDiv({ cls: 'bokr-obj-header' });
+		header.createSpan({ cls: 'bokr-obj-title', text: obj.title });
+		header.createSpan({
+			cls: `bokr-badge bokr-badge-${obj.status}`,
+			text: `${obj.progressPercent}% | conf ${obj.confidenceScore.toFixed(2)}`,
+		});
+
+		card.createDiv({
+			cls: 'bokr-obj-meta',
+			text: `${obj.team} | ${obj.owner} | ${obj.quarter}`,
+		});
+
+		const bar = card.createDiv({ cls: 'bokr-bar' });
+		const fill = bar.createDiv({ cls: `bokr-bar-fill bokr-fill-${obj.status}` });
+		fill.style.width = `${Math.min(100, Math.max(0, obj.progressPercent))}%`;
+
+		if (obj.keyResults.length > 0) {
+			const krList = card.createDiv({ cls: 'bokr-kr-list' });
+			for (const kr of obj.keyResults) {
+				const row = krList.createDiv({ cls: 'bokr-kr-row' });
+				row.createSpan({ cls: 'bokr-kr-title', text: kr.title });
+				row.createSpan({
+					cls: 'bokr-kr-meta',
+					text: `${kr.currentValue}/${kr.targetValue}${kr.unit ? ` ${kr.unit}` : ''} (${kr.progressPercent}%)`,
+				});
+				if (options?.onBumpKr && kr.sourceType === 'note') {
+					const btn = row.createEl('button', { cls: 'bokr-bump-btn', text: '+10%' });
+					btn.addEventListener('click', () => options.onBumpKr?.(kr.path));
+				}
+			}
+		}
+	}
+
+	if (report.teamRollups.length > 0) {
+		root.createEl('h4', { cls: 'bokr-section-title', text: 'Team alignment rollups' });
+		const teamsEl = root.createDiv({ cls: 'bokr-team-list' });
+		for (const team of report.teamRollups) {
+			const row = teamsEl.createDiv({ cls: 'bokr-team-row' });
+			row.createSpan({ cls: 'bokr-team-name', text: team.team });
+			row.createSpan({
+				cls: 'bokr-team-stats',
+				text: `${team.objectiveCount} obj | ${team.averageProgressPercent}% | conf ${team.averageConfidence.toFixed(2)}`,
+			});
+		}
+	}
+
+	if (report.isPro && report.quarterTrends.length > 0) {
+		root.createEl('h4', { cls: 'bokr-section-title', text: 'Quarterly velocity trend (Pro)' });
+		const trendEl = root.createDiv({ cls: 'bokr-trend-list' });
+		for (const q of report.quarterTrends) {
+			const row = trendEl.createDiv({ cls: 'bokr-trend-row' });
+			row.createSpan({ text: q.quarter });
+			row.createSpan({
+				text: `${q.averageProgressPercent}% avg | conf ${q.averageConfidence.toFixed(2)} (${q.objectiveCount} obj)`,
+			});
+		}
+	}
+}
+
+export class BasesOkrTrackerModal extends Modal {
+	private plugin: BasesOkrTrackerPlugin;
+	private showVelocity = false;
+
+	constructor(app: App, plugin: BasesOkrTrackerPlugin) {
+		super(app);
+		this.plugin = plugin;
+	}
+
+	onOpen(): void {
+		this.plugin.openModals.add(this);
+		this.modalEl.addClass('bokr-modal');
+		void this.render();
+	}
+
+	onClose(): void {
+		this.plugin.openModals.delete(this);
+		this.contentEl.empty();
+	}
+
+	private async render(): Promise<void> {
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.createEl('h3', { text: 'Bases OKR Tracker' });
+
+		const controls = contentEl.createDiv({ cls: 'bokr-controls' });
+		const velBtn = controls.createEl('button', {
+			text: this.showVelocity ? 'Hide velocity' : 'Quarterly velocity (Pro)',
+		});
+		velBtn.addEventListener('click', () => {
+			this.showVelocity = !this.showVelocity;
+			if (this.showVelocity && !isPro()) {
+				proNotice(VELOCITY_PRO_LEAD);
+				this.showVelocity = false;
+			}
+			void this.render();
+		});
+
+		const copyBtn = controls.createEl('button', { text: 'Copy Markdown' });
+		copyBtn.addEventListener('click', () => {
+			void this.plugin.copyCurrentReportMarkdown();
+		});
+
+		const exportBtn = controls.createEl('button', { text: 'Export executive CSV (Pro)' });
+		exportBtn.addEventListener('click', () => {
+			void this.plugin.exportExecutiveReportToVault();
+		});
+
+		const report = await this.plugin.evaluateCurrentVault();
+		if (report.truncated && !isPro()) {
+			proNotice(MULTI_QUARTER_PRO_LEAD);
+		}
+
+		const body = contentEl.createDiv();
+		renderOkrTrackerReport(body, report, {
+			onBumpKr: (notePath) => {
+				void this.plugin.bumpKeyResultProgress(notePath).then(() => this.render());
+			},
+		});
+	}
+}
