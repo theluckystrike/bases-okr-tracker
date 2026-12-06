@@ -125,7 +125,8 @@ function clamp(n: number, min: number, max: number): number {
 function toNumber(v: unknown, fallback: number): number {
 	if (typeof v === 'number' && Number.isFinite(v)) return v;
 	if (typeof v === 'string') {
-		const cleaned = v.replace(/[%,$]/g, '').trim();
+		const cleaned = v.replace(/[%,$,\s]/g, '').trim();
+		if (!cleaned) return fallback;
 		const parsed = Number(cleaned);
 		if (Number.isFinite(parsed)) return parsed;
 	}
@@ -210,6 +211,14 @@ export function classifyConfidenceStatus(confidenceScore: number): ConfidenceSta
 	return 'off-track';
 }
 
+export function filterObjectivesByStatus(
+	objectives: readonly ObjectiveRollup[],
+	status: 'all' | ConfidenceStatus,
+): ObjectiveRollup[] {
+	if (status === 'all') return [...objectives];
+	return objectives.filter((o) => o.status === status);
+}
+
 export function computeConfidenceScore(
 	progressPercent: number,
 	quarterElapsedPercent: number,
@@ -251,14 +260,15 @@ export function parseInlineKeyResults(
 
 	for (const line of lines) {
 		const m = line.match(
-			/^\s*-\s*\[([ xX])\]\s*(?:KR\s*:\s*)?(.+?)\s*\(\s*(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)\s*([^)]*)\)\s*$/,
+			/^\s*-\s*\[([ xX])\]\s*(?:KR\s*:\s*)?(.+?)\s*\(\s*(-?\d[\d,]*(?:\.\d+)?)\s*\/\s*(-?\d[\d,]*(?:\.\d+)?)\s*([^)]*)\)\s*$/,
 		);
 		if (!m) continue;
 		idx += 1;
 		const checked = (m[1] ?? '').toLowerCase() === 'x';
 		const title = (m[2] ?? '').trim();
-		const currentVal = Number(m[3]);
-		const targetVal = Number(m[4]);
+		const currentVal = Number((m[3] ?? '').replace(/,/g, ''));
+		const targetVal = Number((m[4] ?? '').replace(/,/g, ''));
+		if (!Number.isFinite(currentVal) || !Number.isFinite(targetVal)) continue;
 		const unit = (m[5] ?? '').trim();
 		const progress = checked ? 100 : computeKrProgress(0, currentVal, targetVal, 'increase');
 		const conf = computeConfidenceScore(progress, quarterElapsedPercent);

@@ -5,6 +5,7 @@ import {
 	computeConfidenceScore,
 	computeKrProgress,
 	extractQuarter,
+	filterObjectivesByStatus,
 	FREE_MAX_OBJECTIVES,
 	parseBaseOkrConfig,
 	parseInlineKeyResults,
@@ -323,5 +324,46 @@ views:
 		expect(report.onTrackCount).toBe(1);
 		expect(report.atRiskCount).toBe(1);
 		expect(report.offTrackCount).toBe(1);
+		expect(filterObjectivesByStatus(report.objectives, 'all').length).toBe(3);
+		expect(filterObjectivesByStatus(report.objectives, 'on-track').map((o) => o.title)).toEqual(['A']);
+		expect(filterObjectivesByStatus(report.objectives, 'at-risk').map((o) => o.title)).toEqual(['B']);
+		expect(filterObjectivesByStatus(report.objectives, 'off-track').map((o) => o.title)).toEqual(['C']);
+	});
+
+	it('parses comma-formatted inline key results and preserves fallback when numeric properties are empty strings', () => {
+		const inline = parseInlineKeyResults(
+			'- [ ] Grow monthly active users (2,500 / 5,000 users)\n- [x] Ship v2 (1,000 / 1,000 users)',
+			{ id: 'obj-1', path: 'OKRs/O1.md', owner: 'Ada', team: 'Growth', quarter: '2026-Q4' },
+			50,
+		);
+		expect(inline.length).toBe(2);
+		expect(inline[0]?.currentValue).toBe(2500);
+		expect(inline[0]?.targetValue).toBe(5000);
+		expect(inline[0]?.progressPercent).toBe(50);
+		expect(inline[1]?.progressPercent).toBe(100);
+
+		const notes: OkrSourceNote[] = [
+			{
+				path: 'OKRs/O1.md',
+				title: 'Expand Revenue',
+				properties: { type: 'objective', quarter: '2026-Q4' },
+			},
+			{
+				path: 'OKRs/KR1.md',
+				title: 'ARR Target',
+				properties: {
+					type: 'key_result',
+					objective: '[[Expand Revenue]]',
+					quarter: '2026-Q4',
+					start: '',
+					current: '$1,500',
+					target: '$3,000',
+					weight: '',
+				},
+			},
+		];
+		const report = buildOkrTrackerReport({ notes, quarterElapsedPercent: 50 });
+		expect(report.objectives[0]?.progressPercent).toBe(50);
+		expect(report.objectives[0]?.keyResults[0]?.weight).toBe(1);
 	});
 });

@@ -1,10 +1,12 @@
 import { Modal, type App } from 'obsidian';
-import type { OkrTrackerReport } from './engine';
+import { filterObjectivesByStatus, type ConfidenceStatus, type OkrTrackerReport } from './engine';
 import type BasesOkrTrackerPlugin from './main';
 import { isPro, MULTI_QUARTER_PRO_LEAD, proNotice, VELOCITY_PRO_LEAD } from './pro';
 
 export interface RenderOkrOptions {
 	onBumpKr?: (notePath: string) => void;
+	statusFilter?: 'all' | ConfidenceStatus;
+	onStatusFilterChange?: (next: 'all' | ConfidenceStatus) => void;
 }
 
 export function renderOkrTrackerReport(
@@ -40,8 +42,36 @@ export function renderOkrTrackerReport(
 		text: `${report.viewName} (${report.activeQuarter})`,
 	});
 
+	const activeStatus = options?.statusFilter ?? 'all';
+	if (options?.onStatusFilterChange && report.objectives.length > 0) {
+		const filterBar = root.createDiv({ cls: 'bokr-filter-bar' });
+		const filters: Array<['all' | ConfidenceStatus, string]> = [
+			['all', `All (${report.objectiveCount})`],
+			['on-track', `On track (${report.onTrackCount})`],
+			['at-risk', `At risk (${report.atRiskCount})`],
+			['off-track', `Off track (${report.offTrackCount})`],
+		];
+		for (const [key, label] of filters) {
+			const chip = filterBar.createEl('button', {
+				cls: key === activeStatus ? 'bokr-filter-chip is-active' : 'bokr-filter-chip',
+				text: label,
+				attr: { type: 'button', 'aria-pressed': key === activeStatus ? 'true' : 'false' },
+			});
+			chip.addEventListener('click', () => options.onStatusFilterChange?.(key));
+		}
+	}
+
+	const visibleObjectives = filterObjectivesByStatus(report.objectives, activeStatus);
 	const objList = root.createDiv({ cls: 'bokr-objective-list' });
-	for (const obj of report.objectives) {
+	if (visibleObjectives.length === 0) {
+		objList.createDiv({
+			cls: 'bokr-obj-meta',
+			text: report.objectives.length === 0
+				? 'No objectives found for this quarter.'
+				: 'No objectives match the selected confidence filter.',
+		});
+	}
+	for (const obj of visibleObjectives) {
 		const card = objList.createDiv({ cls: `bokr-objective-card bokr-status-${obj.status}` });
 		const header = card.createDiv({ cls: 'bokr-obj-header' });
 		header.createSpan({ cls: 'bokr-obj-title', text: obj.title });
@@ -105,6 +135,7 @@ export function renderOkrTrackerReport(
 export class BasesOkrTrackerModal extends Modal {
 	private plugin: BasesOkrTrackerPlugin;
 	private showVelocity = false;
+	private statusFilter: 'all' | ConfidenceStatus = 'all';
 
 	constructor(app: App, plugin: BasesOkrTrackerPlugin) {
 		super(app);
@@ -157,6 +188,11 @@ export class BasesOkrTrackerModal extends Modal {
 
 		const body = contentEl.createDiv();
 		renderOkrTrackerReport(body, report, {
+			statusFilter: this.statusFilter,
+			onStatusFilterChange: (next) => {
+				this.statusFilter = next;
+				void this.render();
+			},
 			onBumpKr: (notePath) => {
 				void this.plugin.bumpKeyResultProgress(notePath).then(() => this.render());
 			},

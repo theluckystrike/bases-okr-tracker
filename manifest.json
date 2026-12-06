@@ -1,7 +1,7 @@
 {
   "id": "bases-okr-tracker",
   "name": "Bases OKR Tracker",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "minAppVersion": "1.13.4",
   "description": "Quarterly OKR and key-result tracker over Bases files with automatic confidence scoring, team rollups, and Pro executive export.",
   "author": "Michael Lip",
