@@ -15,9 +15,12 @@ export function renderOkrTrackerReport(
 	options?: RenderOkrOptions,
 ): void {
 	container.empty();
-	const root = container.createDiv({ cls: 'bokr-root' });
+	const root = container.createDiv({
+		cls: 'bokr-root',
+		attr: { role: 'region', 'aria-label': `OKR tracker report for ${report.activeQuarter}` },
+	});
 
-	const kpis = root.createDiv({ cls: 'bokr-kpis' });
+	const kpis = root.createDiv({ cls: 'bokr-kpis', attr: { role: 'group', 'aria-label': 'OKR summary metrics' } });
 	const cards: Array<[string, string]> = [
 		['Overall progress', `${report.overallProgressPercent}%`],
 		['Avg confidence', report.overallConfidence.toFixed(2)],
@@ -33,6 +36,7 @@ export function renderOkrTrackerReport(
 	if (report.truncated) {
 		root.createDiv({
 			cls: 'bokr-banner',
+			attr: { role: 'note' },
 			text: `Free view ${report.truncatedReason}. Upgrade to NoteMods Pro for 100 objectives across 12 quarters.`,
 		});
 	}
@@ -44,7 +48,10 @@ export function renderOkrTrackerReport(
 
 	const activeStatus = options?.statusFilter ?? 'all';
 	if (options?.onStatusFilterChange && report.objectives.length > 0) {
-		const filterBar = root.createDiv({ cls: 'bokr-filter-bar' });
+		const filterBar = root.createDiv({
+			cls: 'bokr-filter-bar',
+			attr: { role: 'group', 'aria-label': 'Filter objectives by confidence status' },
+		});
 		const filters: Array<['all' | ConfidenceStatus, string]> = [
 			['all', `All (${report.objectiveCount})`],
 			['on-track', `On track (${report.onTrackCount})`],
@@ -62,6 +69,12 @@ export function renderOkrTrackerReport(
 	}
 
 	const visibleObjectives = filterObjectivesByStatus(report.objectives, activeStatus);
+	root.createDiv({
+		cls: 'bokr-obj-meta',
+		attr: { role: 'status', 'aria-live': 'polite' },
+		text: `Showing ${visibleObjectives.length} of ${report.objectives.length} objectives (${activeStatus})`,
+	});
+
 	const objList = root.createDiv({ cls: 'bokr-objective-list' });
 	if (visibleObjectives.length === 0) {
 		objList.createDiv({
@@ -85,9 +98,19 @@ export function renderOkrTrackerReport(
 			text: `${obj.team} | ${obj.owner} | ${obj.quarter}`,
 		});
 
-		const bar = card.createDiv({ cls: 'bokr-bar' });
+		const clampedProgress = Math.min(100, Math.max(0, obj.progressPercent));
+		const bar = card.createDiv({
+			cls: 'bokr-bar',
+			attr: {
+				role: 'progressbar',
+				'aria-valuemin': '0',
+				'aria-valuemax': '100',
+				'aria-valuenow': String(clampedProgress),
+				'aria-label': `${obj.title} progress ${clampedProgress}%`,
+			},
+		});
 		const fill = bar.createDiv({ cls: `bokr-bar-fill bokr-fill-${obj.status}` });
-		fill.style.width = `${Math.min(100, Math.max(0, obj.progressPercent))}%`;
+		fill.style.width = `${clampedProgress}%`;
 
 		if (obj.keyResults.length > 0) {
 			const krList = card.createDiv({ cls: 'bokr-kr-list' });
@@ -99,7 +122,14 @@ export function renderOkrTrackerReport(
 					text: `${kr.currentValue}/${kr.targetValue}${kr.unit ? ` ${kr.unit}` : ''} (${kr.progressPercent}%)`,
 				});
 				if (options?.onBumpKr && kr.sourceType === 'note') {
-					const btn = row.createEl('button', { cls: 'bokr-bump-btn', text: '+10%' });
+					const btn = row.createEl('button', {
+						cls: 'bokr-bump-btn',
+						text: '+10%',
+						attr: {
+							type: 'button',
+							'aria-label': `Increase ${kr.title} progress by 10 percent`,
+						},
+					});
 					btn.addEventListener('click', () => options.onBumpKr?.(kr.path));
 				}
 			}
@@ -136,6 +166,7 @@ export class BasesOkrTrackerModal extends Modal {
 	private plugin: BasesOkrTrackerPlugin;
 	private showVelocity = false;
 	private statusFilter: 'all' | ConfidenceStatus = 'all';
+	private keydownHandler: ((event: KeyboardEvent) => void) | null = null;
 
 	constructor(app: App, plugin: BasesOkrTrackerPlugin) {
 		super(app);
@@ -145,10 +176,34 @@ export class BasesOkrTrackerModal extends Modal {
 	onOpen(): void {
 		this.plugin.openModals.add(this);
 		this.modalEl.addClass('bokr-modal');
+		this.keydownHandler = (event: KeyboardEvent) => {
+			if (event.metaKey || event.ctrlKey || event.altKey) return;
+			const target = event.target as HTMLElement | null;
+			if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+				return;
+			}
+			const shortcutMap: Record<string, 'all' | ConfidenceStatus> = {
+				'1': 'all',
+				'2': 'on-track',
+				'3': 'at-risk',
+				'4': 'off-track',
+			};
+			const nextFilter = shortcutMap[event.key];
+			if (nextFilter && nextFilter !== this.statusFilter) {
+				event.preventDefault();
+				this.statusFilter = nextFilter;
+				void this.render();
+			}
+		};
+		this.modalEl.addEventListener('keydown', this.keydownHandler);
 		void this.render();
 	}
 
 	onClose(): void {
+		if (this.keydownHandler) {
+			this.modalEl.removeEventListener('keydown', this.keydownHandler);
+			this.keydownHandler = null;
+		}
 		this.plugin.openModals.delete(this);
 		this.contentEl.empty();
 	}
@@ -158,9 +213,16 @@ export class BasesOkrTrackerModal extends Modal {
 		contentEl.empty();
 		contentEl.createEl('h3', { text: 'Bases OKR Tracker' });
 
-		const controls = contentEl.createDiv({ cls: 'bokr-controls' });
+		const controls = contentEl.createDiv({
+			cls: 'bokr-controls',
+			attr: { role: 'toolbar', 'aria-label': 'OKR tracker actions' },
+		});
 		const velBtn = controls.createEl('button', {
 			text: this.showVelocity ? 'Hide velocity' : 'Quarterly velocity (Pro)',
+			attr: {
+				type: 'button',
+				'aria-pressed': this.showVelocity ? 'true' : 'false',
+			},
 		});
 		velBtn.addEventListener('click', () => {
 			this.showVelocity = !this.showVelocity;
@@ -171,12 +233,18 @@ export class BasesOkrTrackerModal extends Modal {
 			void this.render();
 		});
 
-		const copyBtn = controls.createEl('button', { text: 'Copy Markdown' });
+		const copyBtn = controls.createEl('button', {
+			text: 'Copy Markdown',
+			attr: { type: 'button', 'aria-label': 'Copy OKR Markdown summary to clipboard' },
+		});
 		copyBtn.addEventListener('click', () => {
 			void this.plugin.copyCurrentReportMarkdown();
 		});
 
-		const exportBtn = controls.createEl('button', { text: 'Export executive CSV (Pro)' });
+		const exportBtn = controls.createEl('button', {
+			text: 'Export executive CSV (Pro)',
+			attr: { type: 'button', 'aria-label': 'Export executive OKR Markdown and CSV to vault' },
+		});
 		exportBtn.addEventListener('click', () => {
 			void this.plugin.exportExecutiveReportToVault();
 		});

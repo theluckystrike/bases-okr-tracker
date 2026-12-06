@@ -145,7 +145,12 @@ export default class BasesOkrTrackerPlugin extends Plugin {
 					? [fm.tags.replace(/^#/, '')]
 					: [];
 			const inlineTags = (cache?.tags ?? []).map((t) => t.tag.replace(/^#/, ''));
-			const body = await this.app.vault.cachedRead(file);
+			let body = '';
+			try {
+				body = await this.app.vault.cachedRead(file);
+			} catch {
+				body = '';
+			}
 			const folder = file.path.includes('/')
 				? file.path.slice(0, file.path.lastIndexOf('/'))
 				: '';
@@ -195,8 +200,12 @@ export default class BasesOkrTrackerPlugin extends Plugin {
 
 	async copyCurrentReportMarkdown(): Promise<void> {
 		const report = await this.evaluateCurrentVault();
-		await navigator.clipboard.writeText(report.markdownSummary);
-		new Notice('Copied OKR Markdown summary to clipboard.');
+		try {
+			await navigator.clipboard.writeText(report.markdownSummary);
+			new Notice('Copied OKR Markdown summary to clipboard.');
+		} catch {
+			new Notice('Could not copy OKR Markdown summary to clipboard.');
+		}
 	}
 
 	async exportExecutiveReportToVault(): Promise<void> {

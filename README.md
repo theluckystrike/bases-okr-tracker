@@ -94,8 +94,8 @@ The engine compares actual progress to your quarter elapsed percentage and deriv
 
 The free MIT core handles weighted OKR rollups, inline and linked key results, automatic confidence scoring, team alignment cards, and clipboard Markdown summaries for up to 5 objectives in 1 quarter with no account required. NoteMods Pro costs $29 once (Tier 2, next $49, final $79) or $9 a month, and one sponsorship turns on Pro across every NoteMods plugin.
 
-- [Sponsor $29 once on GitHub Sponsors](https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690565) for lifetime Tier 2 Pro access.
-- [Sponsor $9 a month on GitHub Sponsors](https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690564) for monthly Pro access.
+- [Sponsor $29 once on GitHub Sponsors](https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690565&frequency=one-time) for lifetime Tier 2 Pro access.
+- [Sponsor $9/mo on GitHub Sponsors](https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690564&frequency=recurring) for monthly Pro access (cancel anytime).
 
 ## Payment, account and network
 

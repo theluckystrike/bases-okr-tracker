@@ -1,6 +1,6 @@
 {
   "name": "bases-okr-tracker",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Quarterly OKR and key-result tracker over Bases files with automatic confidence scoring, team rollups, and Pro executive export.",
   "main": "main.js",
